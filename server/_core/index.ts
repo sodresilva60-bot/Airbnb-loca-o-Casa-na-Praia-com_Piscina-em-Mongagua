@@ -9,6 +9,30 @@ import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 
+// Validação de CPF (algoritmo módulo 11)
+function isValidCPF(cpf: string): boolean {
+  if (cpf.length !== 11) return false;
+  if (/^(\d)\1+$/.test(cpf)) return false; // Todos dígitos iguais
+
+  let sum = 0;
+  for (let i = 0; i < 9; i++) {
+    sum += parseInt(cpf[i]) * (10 - i);
+  }
+  let digit1 = (sum * 10) % 11;
+  if (digit1 === 10) digit1 = 0;
+  if (digit1 !== parseInt(cpf[9])) return false;
+
+  sum = 0;
+  for (let i = 0; i < 10; i++) {
+    sum += parseInt(cpf[i]) * (11 - i);
+  }
+  let digit2 = (sum * 10) % 11;
+  if (digit2 === 10) digit2 = 0;
+  if (digit2 !== parseInt(cpf[10])) return false;
+
+  return true;
+}
+
 async function startServer() {
   const app = express();
   const server = createServer(app);
@@ -17,6 +41,20 @@ async function startServer() {
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
   app.get("/api/platform/config.js", (_req, res) => {
     res.set("Cache-Control", "no-store").type("application/javascript").send(publicPlatformScript());
+  });
+  // Debug: consultar status de pagamento pelo ID
+  app.get("/api/mercadopago/payment/:id", async (req, res) => {
+    const accessToken = process.env.MP_ACCESS_TOKEN;
+    if (!accessToken) return res.status(503).json({ error: "MP_ACCESS_TOKEN não configurado" });
+    try {
+      const response = await fetch(`https://api.mercadopago.com/v1/payments/${req.params.id}`, {
+        headers: { Authorization: `Bearer ${accessToken}` }
+      });
+      const data = await response.json();
+      return res.json(data);
+    } catch (error) {
+      return res.status(500).json({ error: "Erro ao consultar pagamento" });
+    }
   });
   app.post("/api/mercadopago/webhook", async (req, res) => {
     const webhookSecret = process.env.MP_WEBHOOK_SECRET;
@@ -34,7 +72,31 @@ async function startServer() {
         return res.sendStatus(401);
       }
     }
-    console.log("Airbnb Pay webhook received", { type: req.query.type || req.body?.type, dataId: req.query["data.id"] || req.body?.data?.id });
+    const webhookType = req.query.type || req.body?.type;
+    const dataId = req.query["data.id"] || req.body?.data?.id;
+    console.log("🔔 Airbnb Pay webhook received", {
+      type: webhookType,
+      dataId,
+      query: req.query,
+      body: req.body,
+      headers: { "x-signature": req.header("x-signature"), "x-request-id": req.header("x-request-id") }
+    });
+
+    // Se for notificação de pagamento, buscar detalhes
+    if ((webhookType === "payment" || webhookType === "merchant_order") && dataId) {
+      try {
+        const accessToken = process.env.MP_ACCESS_TOKEN;
+        if (accessToken) {
+          const paymentResponse = await fetch(`https://api.mercadopago.com/v1/payments/${dataId}`, {
+            headers: { Authorization: `Bearer ${accessToken}` }
+          });
+          const paymentData = await paymentResponse.json();
+          console.log("💰 Payment details:", JSON.stringify(paymentData, null, 2));
+        }
+      } catch (e) {
+        console.error("Erro ao buscar detalhes do pagamento:", e);
+      }
+    }
     return res.sendStatus(200);
   });
   app.post("/api/checkout", async (req, res) => {
@@ -64,6 +126,10 @@ async function startServer() {
       // Validações de formato
       if (cpfClean.length !== 11) {
         return res.status(400).json({ error: "CPF inválido: deve ter 11 dígitos", field: "cpf" });
+      }
+      // Validação do algoritmo do CPF (mod 11)
+      if (!isValidCPF(cpfClean)) {
+        return res.status(400).json({ error: "CPF inválido: número não passa na validação", field: "cpf" });
       }
       if (phoneClean.length < 10) {
         return res.status(400).json({ error: "Telefone inválido: deve ter DDD + número (ex: 11999999999)", field: "phone" });
