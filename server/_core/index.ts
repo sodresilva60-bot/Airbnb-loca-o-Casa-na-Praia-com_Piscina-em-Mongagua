@@ -46,7 +46,13 @@ async function startServer() {
       const isLocalOrigin = /localhost|127\.0\.0\.1|0\.0\.0\.0/.test(origin);
       const preference = {
         items: [{ title: "Reserva Airbnb", quantity: 1, currency_id: "BRL", unit_price: Number(total) || 0 }],
-        payer: { name: "Hóspede Airbnb" },
+        payer: {
+          name: "Hóspede Airbnb",
+          email: "hospede@exemplo.com",
+          identification: { type: "CPF", number: "19119119100" },
+          phone: { area_code: "11", number: "999999999" },
+          address: { zip_code: "11730000", street_name: "Rua João Lourenço", street_number: "150" },
+        },
         payment_methods: {
           excluded_payment_types: [{ id: "ticket" }, { id: "atm" }],
           excluded_payment_methods: [],
@@ -61,13 +67,16 @@ async function startServer() {
         metadata: { checkIn, checkOut, guests },
       };
       const mpResponse = await fetch("https://api.mercadopago.com/checkout/preferences", { method: "POST", headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" }, body: JSON.stringify(preference) });
+      const mpResponseText = await mpResponse.text();
+      console.log("Mercado Pago response:", mpResponse.status, mpResponseText);
       if (!mpResponse.ok) {
-        const rejection = (await mpResponse.text()).slice(0, 500);
-        console.error("Airbnb Pay preference rejected", mpResponse.status, rejection);
-        return res.status(502).json({ error: "Pagamento recusado", mp_status: mpResponse.status });
+        console.error("Airbnb Pay preference rejected", mpResponse.status, mpResponseText.slice(0, 500));
+        return res.status(502).json({ error: "Pagamento recusado", mp_status: mpResponse.status, detail: mpResponseText.slice(0, 500) });
       }
-      const data = await mpResponse.json() as { init_point?: string; sandbox_init_point?: string };
-      return res.json({ init_point: data.init_point ?? data.sandbox_init_point });
+      const data = JSON.parse(mpResponseText) as { init_point?: string; sandbox_init_point?: string };
+      const initPoint = data.init_point ?? data.sandbox_init_point;
+      console.log("Checkout init_point:", initPoint);
+      return res.json({ init_point: initPoint });
     } catch (error) {
       console.error("Checkout error", error);
       return res.status(500).json({ error: "Não foi possível criar o checkout" });
