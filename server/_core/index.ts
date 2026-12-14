@@ -47,6 +47,12 @@ async function startServer() {
       const preference = {
         items: [{ title: "Reserva Airbnb", quantity: 1, currency_id: "BRL", unit_price: Number(total) || 0 }],
         payer: { name: "Hóspede Airbnb" },
+        payment_methods: {
+          excluded_payment_types: [{ id: "ticket" }, { id: "atm" }],
+          excluded_payment_methods: [],
+          installments: 12,
+          default_payment_method_id: undefined,
+        },
         ...(isLocalOrigin ? {} : {
           back_urls: { success: `${origin}/?payment=success`, failure: `${origin}/?payment=failure`, pending: `${origin}/?payment=pending` },
           auto_return: "approved",
