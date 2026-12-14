@@ -474,6 +474,39 @@ export default function Home() {
   const checkInPickerRef = useRef<DatePickerRef>(null);
   const checkOutPickerRef = useRef<DatePickerRef>(null);
 
+  // Verificar status do pagamento ao retornar do MP (URL params)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const paymentStatus = params.get("payment");
+    const paymentId = params.get("payment_id") || params.get("collection_id");
+    const merchantOrderId = params.get("merchant_order_id");
+    const statusDetail = params.get("status_detail");
+
+    if (paymentStatus === "failure" || paymentStatus === "rejected") {
+      let msg = "Pagamento não aprovado. ";
+      if (statusDetail === "rejected_high_risk") {
+        msg += "🔒 Bloqueio de segurança (antifraude). ";
+        msg += "Isso é comum em contas novas do Mercado Pago. ";
+        msg += "Soluções: 1) Use o CPF do titular da conta MP. ";
+        msg += "2) Teste valor menor (R$ 10) primeiro no painel MP. ";
+        msg += "3) Liberar manualmente em: Atividade → Ver detalhes → Liberar.";
+      } else if (statusDetail) {
+        msg += `Motivo: ${statusDetail.replace(/_/g, " ")}.`;
+      } else {
+        msg += "Tente novamente ou use outro método (cartão).";
+      }
+      setNotice(msg);
+      // Limpar URL
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } else if (paymentStatus === "pending") {
+      setNotice("⏳ Pagamento pendente (PIX pode levar alguns minutos). Verifique no app do seu banco.");
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } else if (paymentStatus === "success" || paymentStatus === "approved") {
+      setNotice("✅ Pagamento aprovado! Reserva confirmada.");
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+  }, []);
+
   // Close mobile menu on Escape key
   useEffect(() => {
     const handleEscape = (event: KeyboardEvent) => {
