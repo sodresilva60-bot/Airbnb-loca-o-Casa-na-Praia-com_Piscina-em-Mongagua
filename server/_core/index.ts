@@ -41,6 +41,13 @@ async function startServer() {
     const { checkIn, checkOut, guests, total, payer } = req.body ?? {};
     const accessToken = process.env.MP_ACCESS_TOKEN;
     if (!accessToken) return res.status(503).json({ error: "Pagamento indisponível: configure MP_ACCESS_TOKEN no servidor." });
+
+    // Aviso se estiver usando token de sandbox (TEST-...) - PIX não funciona bem no sandbox
+    const isSandbox = accessToken.startsWith("TEST-") || accessToken.startsWith("APP_USR-") === false;
+    if (isSandbox) {
+      console.warn("⚠️ ATENÇÃO: Token de sandbox detectado. PIX pode não funcionar no sandbox do Mercado Pago. Use token de produção (APP_USR-...)");
+    }
+
     try {
       const origin = process.env.PUBLIC_APP_URL || `${req.protocol}://${req.get("host")}`;
       const isLocalOrigin = /localhost|127\.0\.0\.1|0\.0\.0\.0/.test(origin);
@@ -53,6 +60,17 @@ async function startServer() {
       const cpfClean = payer.cpf.replace(/\D/g, "");
       const phoneClean = payer.phone.replace(/\D/g, "");
       const zipClean = payer.zipCode?.replace(/\D/g, "") || "";
+
+      // Validações de formato
+      if (cpfClean.length !== 11) {
+        return res.status(400).json({ error: "CPF inválido: deve ter 11 dígitos", field: "cpf" });
+      }
+      if (phoneClean.length < 10) {
+        return res.status(400).json({ error: "Telefone inválido: deve ter DDD + número (ex: 11999999999)", field: "phone" });
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payer.email)) {
+        return res.status(400).json({ error: "E-mail inválido", field: "email" });
+      }
 
       const preference = {
         items: [{ title: "Reserva Airbnb", quantity: 1, currency_id: "BRL", unit_price: Number(total) || 0 }],
@@ -85,12 +103,25 @@ async function startServer() {
       console.log("Mercado Pago response:", mpResponse.status, mpResponseText);
       if (!mpResponse.ok) {
         console.error("Airbnb Pay preference rejected", mpResponse.status, mpResponseText.slice(0, 500));
-        return res.status(502).json({ error: "Pagamento recusado", mp_status: mpResponse.status, detail: mpResponseText.slice(0, 500) });
+        let mpError = "Pagamento recusado pelo Mercado Pago";
+        try {
+          const errData = JSON.parse(mpResponseText);
+          if (errData.message) mpError = errData.message;
+          if (errData.cause && errData.cause.length > 0) {
+            mpError += " - " + errData.cause.map((c: any) => c.description || c.code).join(", ");
+          }
+        } catch {}
+        return res.status(502).json({
+          error: mpError,
+          mp_status: mpResponse.status,
+          detail: mpResponseText.slice(0, 500),
+          is_sandbox_token: isSandbox
+        });
       }
       const data = JSON.parse(mpResponseText) as { init_point?: string; sandbox_init_point?: string };
       const initPoint = data.init_point ?? data.sandbox_init_point;
       console.log("Checkout init_point:", initPoint);
-      return res.json({ init_point: initPoint });
+      return res.json({ init_point: initPoint, is_sandbox_token: isSandbox });
     } catch (error) {
       console.error("Checkout error", error);
       return res.status(500).json({ error: "Não foi possível criar o checkout" });

@@ -530,10 +530,28 @@ export default function Home() {
         body: JSON.stringify({ checkIn, checkOut, guests, total, payer: payerData }),
       });
       const data = await response.json();
-      if (data.init_point) window.location.href = data.init_point;
-      else {
-        setNotice(data.error || "Não foi possível iniciar o checkout do Mercado Pago.");
-        if (data.detail) console.error("MP Error detail:", data.detail);
+      if (data.init_point) {
+        if (data.is_sandbox_token) {
+          console.warn("⚠️ Token de sandbox detectado - PIX pode não funcionar no sandbox");
+        }
+        window.location.href = data.init_point;
+      } else {
+        let errorMsg = data.error || "Não foi possível iniciar o checkout do Mercado Pago.";
+        if (data.is_sandbox_token) {
+          errorMsg += " ⚠️ Você está usando token de sandbox (TEST-...). PIX NÃO FUNCIONA no sandbox. Configure MP_ACCESS_TOKEN com token de produção (APP_USR-...).";
+        }
+        if (data.detail) {
+          console.error("MP Error detail:", data.detail);
+          // Try to extract more specific error
+          try {
+            const detail = JSON.parse(data.detail);
+            if (detail.cause && detail.cause.length > 0) {
+              const causes = detail.cause.map((c: any) => c.description || c.code).join("; ");
+              errorMsg += ` (${causes})`;
+            }
+          } catch {}
+        }
+        setNotice(errorMsg);
       }
     } catch {
       setNotice("Não foi possível conectar ao Mercado Pago. Tente novamente.");
