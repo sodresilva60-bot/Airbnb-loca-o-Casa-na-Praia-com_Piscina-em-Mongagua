@@ -1382,6 +1382,103 @@ a {
   cursor: not-allowed;
 }
 
+/* Payer Form */
+.payer-form {
+  margin-bottom: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--soft);
+  overflow: hidden;
+}
+
+.payer-form-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  background: transparent;
+  border: none;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+  gap: 12px;
+}
+
+.payer-form-toggle:hover {
+  background: var(--line);
+}
+
+.payer-form-toggle svg {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.payer-form-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 16px;
+  background: #fff;
+  border-top: 1px solid var(--line);
+}
+
+.payer-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.payer-field label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.payer-field input {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 15px;
+  color: var(--ink);
+  background: #fff;
+  transition: all 0.2s ease;
+}
+
+.payer-field input:focus {
+  outline: none;
+  border-color: var(--airbnb-red);
+  box-shadow: 0 0 0 3px var(--airbnb-red-light);
+}
+
+.payer-field input::placeholder {
+  color: var(--muted);
+}
+
+.payer-field:nth-child(1),
+.payer-field:nth-child(2),
+.payer-field:nth-child(3),
+.payer-field:nth-child(4) {
+  grid-column: span 2;
+}
+
+@media (max-width: 480px) {
+  .payer-form-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .payer-field:nth-child(1),
+  .payer-field:nth-child(2),
+  .payer-field:nth-child(3),
+  .payer-field:nth-child(4) {
+    grid-column: span 1;
+  }
+}
+
 .no-charge {
   text-align: center;
   font-size: 13px;

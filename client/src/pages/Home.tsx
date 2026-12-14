@@ -7,6 +7,7 @@ import {
   BedDouble,
   Check,
   ChevronDown,
+  ChevronUp,
   Heart,
   Home as HomeIcon,
   MapPin,
@@ -460,6 +461,16 @@ export default function Home() {
   const [notice, setNotice] = useState("");
   const [showFullDescription, setShowFullDescription] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showPayerForm, setShowPayerForm] = useState(false);
+  const [payerData, setPayerData] = useState({
+    name: "",
+    email: "",
+    cpf: "",
+    phone: "",
+    zipCode: "",
+    street: "",
+    number: "",
+  });
   const checkInPickerRef = useRef<DatePickerRef>(null);
   const checkOutPickerRef = useRef<DatePickerRef>(null);
 
@@ -505,18 +516,24 @@ export default function Home() {
       setNotice("Selecione as datas de check-in e checkout");
       return;
     }
+    if (!payerData.name || !payerData.email || !payerData.cpf || !payerData.phone) {
+      setNotice("Preencha todos os dados do hóspede para continuar");
+      setShowPayerForm(true);
+      return;
+    }
     setIsProcessing(true);
     setNotice("");
     try {
       const response = await fetch("/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ checkIn, checkOut, guests, total }),
+        body: JSON.stringify({ checkIn, checkOut, guests, total, payer: payerData }),
       });
       const data = await response.json();
       if (data.init_point) window.location.href = data.init_point;
       else {
         setNotice(data.error || "Não foi possível iniciar o checkout do Mercado Pago.");
+        if (data.detail) console.error("MP Error detail:", data.detail);
       }
     } catch {
       setNotice("Não foi possível conectar ao Mercado Pago. Tente novamente.");
@@ -698,6 +715,100 @@ export default function Home() {
                 <ChevronDown size={17} aria-hidden="true" />
               </div>
             </label>
+          </div>
+
+          {/* Formulário de dados do hóspede (obrigatório para PIX) */}
+          <div className={`payer-form ${showPayerForm ? "expanded" : ""}`}>
+            <button
+              type="button"
+              className="payer-form-toggle"
+              onClick={() => setShowPayerForm(!showPayerForm)}
+              aria-expanded={showPayerForm}
+            >
+              {showPayerForm ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+              <span>Dados do hóspede para pagamento (obrigatório para PIX)</span>
+            </button>
+            {showPayerForm && (
+              <div className="payer-form-fields">
+                <div className="payer-field">
+                  <label htmlFor="payer-name">Nome completo *</label>
+                  <input
+                    id="payer-name"
+                    type="text"
+                    value={payerData.name}
+                    onChange={e => setPayerData({ ...payerData, name: e.target.value })}
+                    placeholder="Seu nome completo"
+                    required
+                  />
+                </div>
+                <div className="payer-field">
+                  <label htmlFor="payer-email">E-mail *</label>
+                  <input
+                    id="payer-email"
+                    type="email"
+                    value={payerData.email}
+                    onChange={e => setPayerData({ ...payerData, email: e.target.value })}
+                    placeholder="seu@email.com"
+                    required
+                  />
+                </div>
+                <div className="payer-field">
+                  <label htmlFor="payer-cpf">CPF *</label>
+                  <input
+                    id="payer-cpf"
+                    type="text"
+                    value={payerData.cpf}
+                    onChange={e => setPayerData({ ...payerData, cpf: e.target.value.replace(/\D/g, "") })}
+                    placeholder="000.000.000-00"
+                    maxLength={14}
+                    required
+                  />
+                </div>
+                <div className="payer-field">
+                  <label htmlFor="payer-phone">Telefone *</label>
+                  <input
+                    id="payer-phone"
+                    type="tel"
+                    value={payerData.phone}
+                    onChange={e => setPayerData({ ...payerData, phone: e.target.value.replace(/\D/g, "") })}
+                    placeholder="(11) 99999-9999"
+                    maxLength={11}
+                    required
+                  />
+                </div>
+                <div className="payer-field">
+                  <label htmlFor="payer-zip">CEP</label>
+                  <input
+                    id="payer-zip"
+                    type="text"
+                    value={payerData.zipCode}
+                    onChange={e => setPayerData({ ...payerData, zipCode: e.target.value.replace(/\D/g, "") })}
+                    placeholder="00000-000"
+                    maxLength={8}
+                  />
+                </div>
+                <div className="payer-field">
+                  <label htmlFor="payer-street">Endereço (rua)</label>
+                  <input
+                    id="payer-street"
+                    type="text"
+                    value={payerData.street}
+                    onChange={e => setPayerData({ ...payerData, street: e.target.value })}
+                    placeholder="Rua Exemplo"
+                  />
+                </div>
+                <div className="payer-field">
+                  <label htmlFor="payer-number">Número</label>
+                  <input
+                    id="payer-number"
+                    type="text"
+                    value={payerData.number}
+                    onChange={e => setPayerData({ ...payerData, number: e.target.value })}
+                    placeholder="123"
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           <button className="reserve-button" onClick={startCheckout} disabled={isProcessing || !checkIn || !checkOut}>
@@ -906,6 +1017,100 @@ export default function Home() {
                   <ChevronDown size={17} aria-hidden="true" />
                 </div>
               </label>
+            </div>
+
+            {/* Formulário de dados do hóspede (obrigatório para PIX) */}
+            <div className={`payer-form ${showPayerForm ? "expanded" : ""}`}>
+              <button
+                type="button"
+                className="payer-form-toggle"
+                onClick={() => setShowPayerForm(!showPayerForm)}
+                aria-expanded={showPayerForm}
+              >
+                {showPayerForm ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                <span>Dados do hóspede para pagamento (obrigatório para PIX)</span>
+              </button>
+              {showPayerForm && (
+                <div className="payer-form-fields">
+                  <div className="payer-field">
+                    <label htmlFor="payer-name-2">Nome completo *</label>
+                    <input
+                      id="payer-name-2"
+                      type="text"
+                      value={payerData.name}
+                      onChange={e => setPayerData({ ...payerData, name: e.target.value })}
+                      placeholder="Seu nome completo"
+                      required
+                    />
+                  </div>
+                  <div className="payer-field">
+                    <label htmlFor="payer-email-2">E-mail *</label>
+                    <input
+                      id="payer-email-2"
+                      type="email"
+                      value={payerData.email}
+                      onChange={e => setPayerData({ ...payerData, email: e.target.value })}
+                      placeholder="seu@email.com"
+                      required
+                    />
+                  </div>
+                  <div className="payer-field">
+                    <label htmlFor="payer-cpf-2">CPF *</label>
+                    <input
+                      id="payer-cpf-2"
+                      type="text"
+                      value={payerData.cpf}
+                      onChange={e => setPayerData({ ...payerData, cpf: e.target.value.replace(/\D/g, "") })}
+                      placeholder="000.000.000-00"
+                      maxLength={14}
+                      required
+                    />
+                  </div>
+                  <div className="payer-field">
+                    <label htmlFor="payer-phone-2">Telefone *</label>
+                    <input
+                      id="payer-phone-2"
+                      type="tel"
+                      value={payerData.phone}
+                      onChange={e => setPayerData({ ...payerData, phone: e.target.value.replace(/\D/g, "") })}
+                      placeholder="(11) 99999-9999"
+                      maxLength={11}
+                      required
+                    />
+                  </div>
+                  <div className="payer-field">
+                    <label htmlFor="payer-zip-2">CEP</label>
+                    <input
+                      id="payer-zip-2"
+                      type="text"
+                      value={payerData.zipCode}
+                      onChange={e => setPayerData({ ...payerData, zipCode: e.target.value.replace(/\D/g, "") })}
+                      placeholder="00000-000"
+                      maxLength={8}
+                    />
+                  </div>
+                  <div className="payer-field">
+                    <label htmlFor="payer-street-2">Endereço (rua)</label>
+                    <input
+                      id="payer-street-2"
+                      type="text"
+                      value={payerData.street}
+                      onChange={e => setPayerData({ ...payerData, street: e.target.value })}
+                      placeholder="Rua Exemplo"
+                    />
+                  </div>
+                  <div className="payer-field">
+                    <label htmlFor="payer-number-2">Número</label>
+                    <input
+                      id="payer-number-2"
+                      type="text"
+                      value={payerData.number}
+                      onChange={e => setPayerData({ ...payerData, number: e.target.value })}
+                      placeholder="123"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
             <button className="reserve-button" onClick={startCheckout} disabled={isProcessing || !checkIn || !checkOut}>

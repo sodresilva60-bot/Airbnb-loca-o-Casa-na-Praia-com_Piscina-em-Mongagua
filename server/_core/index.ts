@@ -38,20 +38,34 @@ async function startServer() {
     return res.sendStatus(200);
   });
   app.post("/api/checkout", async (req, res) => {
-    const { checkIn, checkOut, guests, total } = req.body ?? {};
+    const { checkIn, checkOut, guests, total, payer } = req.body ?? {};
     const accessToken = process.env.MP_ACCESS_TOKEN;
     if (!accessToken) return res.status(503).json({ error: "Pagamento indisponível: configure MP_ACCESS_TOKEN no servidor." });
     try {
       const origin = process.env.PUBLIC_APP_URL || `${req.protocol}://${req.get("host")}`;
       const isLocalOrigin = /localhost|127\.0\.0\.1|0\.0\.0\.0/.test(origin);
+
+      // Validação básica dos dados do pagador (obrigatórios para PIX)
+      if (!payer?.name || !payer?.email || !payer?.cpf || !payer?.phone) {
+        return res.status(400).json({ error: "Dados do hóspede obrigatórios: nome, e-mail, CPF e telefone" });
+      }
+
+      const cpfClean = payer.cpf.replace(/\D/g, "");
+      const phoneClean = payer.phone.replace(/\D/g, "");
+      const zipClean = payer.zipCode?.replace(/\D/g, "") || "";
+
       const preference = {
         items: [{ title: "Reserva Airbnb", quantity: 1, currency_id: "BRL", unit_price: Number(total) || 0 }],
         payer: {
-          name: "Hóspede Airbnb",
-          email: "hospede@exemplo.com",
-          identification: { type: "CPF", number: "19119119100" },
-          phone: { area_code: "11", number: "999999999" },
-          address: { zip_code: "11730000", street_name: "Rua João Lourenço", street_number: "150" },
+          name: payer.name,
+          email: payer.email,
+          identification: { type: "CPF", number: cpfClean },
+          phone: { area_code: phoneClean.slice(0, 2) || "11", number: phoneClean.slice(2) || "999999999" },
+          address: {
+            zip_code: zipClean || "11730000",
+            street_name: payer.street || "Rua João Lourenço",
+            street_number: payer.number || "150",
+          },
         },
         payment_methods: {
           excluded_payment_types: [{ id: "ticket" }, { id: "atm" }],
