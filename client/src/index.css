@@ -2079,30 +2079,6 @@ a {
   }
 }
 
-@media (max-width: 1100px) {
-  .content-grid {
-    grid-template-columns: 1fr;
-    gap: 32px;
-  }
-
-  .booking-card {
-    position: static;
-    max-width: 440px;
-    margin: 0 auto;
-  }
-
-  .gallery {
-    height: 400px;
-  }
-
-  .amenity-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-
-  .safety-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
 
 @media (max-width: 900px) {
   .main-nav {
@@ -3464,45 +3440,6 @@ select:focus-visible,
 }
 
 /* Touch-friendly improvements */
-@media (hover: none) and (pointer: coarse) {
-  .calendar-day:hover:not(.disabled):not(.selected):not(.range-start):not(.range-end) {
-    background: transparent;
-  }
-
-  .gallery-main:hover img,
-  .gallery-tile:hover img,
-  .all-photos-grid button:hover img {
-    transform: none;
-  }
-
-  .highlight-card:hover,
-  .amenity-card:hover,
-  .safety-card:hover {
-    border-color: var(--line);
-    background: transparent;
-  }
-
-  .title-actions button:hover,
-  .host-link:hover,
-  .profile-button:hover {
-    background: transparent;
-    border-color: var(--line);
-    color: var(--ink);
-  }
-
-  .mobile-drawer-nav a:hover,
-  .mobile-drawer-close:hover,
-  .mobile-drawer-actions .host-link:hover {
-    background: transparent;
-    border-color: var(--line);
-    color: var(--ink);
-  }
-
-  .mobile-booking-reserve:hover:not(:disabled),
-  .reserve-button:hover:not(:disabled) {
-    background: var(--airbnb-red);
-  }
-}
 
 /* Desktop: hide mobile menu elements */
 @media (min-width: 901px) {
@@ -3552,4 +3489,211 @@ select:focus-visible,
     padding-right: max(12px, env(safe-area-inset-right));
     padding-bottom: max(20px, env(safe-area-inset-bottom));
   }
+}
+
+/* Pixou Pay QR Code Section - Airbnb Pay style */
+.pix-qr-section {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 24px;
+  background: #fff;
+  margin-top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.06);
+}
+
+.pix-qr-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.pix-qr-header h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: -0.2px;
+}
+
+.pix-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  background: var(--soft);
+}
+
+.pix-badge.pending {
+  color: #b45309;
+  border-color: #fcd34d;
+  background: #fef3c7;
+}
+
+.pix-badge.paid {
+  color: #15803d;
+  border-color: #86efac;
+  background: #dcfce7;
+}
+
+.pix-badge.expired {
+  color: #7f1d1d;
+  border-color: #fca5a5;
+  background: #fee2e2;
+}
+
+.pix-badge .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.pix-badge.pending .dot {
+  animation: pixPulse 1.5s infinite;
+}
+
+@keyframes pixPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+.pix-qr-card {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 20px;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.pix-qr-image {
+  width: 210px;
+  height: 210px;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  background: #fff;
+  padding: 8px;
+  box-sizing: border-box;
+}
+
+.pix-qr-placeholder {
+  width: 210px;
+  height: 210px;
+  border-radius: 12px;
+  background: var(--soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+  border: 1px solid var(--line);
+}
+
+.pix-qr-hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.5;
+}
+
+.pix-code {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pix-code label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.pix-code-value {
+  width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  word-break: break-all;
+  color: var(--ink);
+  overflow: hidden;
+}
+
+.pix-copy-button {
+  width: 100%;
+  background: var(--airbnb-red);
+  color: #fff;
+  border-radius: 10px;
+  padding: 10px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  width: auto;
+  transition: all 0.2s ease;
+  box-shadow: 0 2px 6px rgba(255, 56, 92, 0.25);
+}
+
+.pix-copy-button:hover {
+  background: var(--airbnb-red-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(255, 56, 92, 0.35);
+}
+
+.pix-copy-button:active {
+  transform: translateY(0);
+}
+
+.pix-check-button {
+  width: 100%;
+  background: var(--airbnb-red);
+  color: #fff;
+  border-radius: 12px;
+  padding: 14px;
+  font-size: 15px;
+  font-weight: 700;
+  transition: all 0.2s ease;
+  box-shadow: 0 2px 6px rgba(255, 56, 92, 0.25);
+}
+
+.pix-check-button:hover {
+  background: var(--airbnb-red-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(255, 56, 92, 0.35);
+}
+
+.pix-check-button:active {
+  transform: translateY(0);
+}
+
+.pix-check-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.pix-status {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+  font-weight: 500;
 }

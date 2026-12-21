@@ -99,99 +99,177 @@ async function startServer() {
     }
     return res.sendStatus(200);
   });
-  app.post("/api/checkout", async (req, res) => {
+  // ---------- Pixou Pay: criar cobrança PIX ----------
+  app.post("/api/pixou-pay/charge", async (req, res) => {
     const { checkIn, checkOut, guests, total, payer } = req.body ?? {};
-    const accessToken = process.env.MP_ACCESS_TOKEN;
-    if (!accessToken) return res.status(503).json({ error: "Pagamento indisponível: configure MP_ACCESS_TOKEN no servidor." });
+    const secretToken = process.env.PIXOU_PAY_SECRET_TOKEN;
+    if (!secretToken) {
+      return res.status(503).json({ error: "Pixou Pay não configurado: defina PIXOU_PAY_SECRET_TOKEN no servidor." });
+    }
 
-    // Aviso se estiver usando token de sandbox (TEST-...) - PIX não funciona bem no sandbox
-    const isSandbox = accessToken.startsWith("TEST-") || accessToken.startsWith("APP_USR-") === false;
-    if (isSandbox) {
-      console.warn("⚠️ ATENÇÃO: Token de sandbox detectado. PIX pode não funcionar no sandbox do Mercado Pago. Use token de produção (APP_USR-...)");
+    const baseUrl = (process.env.PIXOU_PAY_BASE_URL || "https://api.pixoupay.com").replace(/\/+$/, "");
+
+    // Validação básica dos dados do pagador (obrigatórios para PIX)
+    if (!payer?.name || !payer?.email || !payer?.cpf || !payer?.phone) {
+      return res.status(400).json({ error: "Dados do hóspede obrigatórios: nome, e-mail, CPF e telefone" });
+    }
+
+    const cpfClean = payer.cpf.replace(/\D/g, "");
+    const phoneClean = payer.phone.replace(/\D/g, "");
+
+    // Validações de formato
+    if (cpfClean.length !== 11) {
+      return res.status(400).json({ error: "CPF inválido: deve ter 11 dígitos", field: "cpf" });
+    }
+    // Validação do algoritmo do CPF (mod 11)
+    if (!isValidCPF(cpfClean)) {
+      return res.status(400).json({ error: "CPF inválido: número não passa na validação", field: "cpf" });
+    }
+    if (phoneClean.length < 10) {
+      return res.status(400).json({ error: "Telefone inválido: deve ter DDD + número (ex: 11999999999)", field: "phone" });
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payer.email)) {
+      return res.status(400).json({ error: "E-mail inválido", field: "email" });
+    }
+
+    // Valor em centavos (Pixou trabalha com integer em centavos)
+    const amountCents = Math.round(Number(total) * 100);
+    if (amountCents < 600) {
+      return res.status(400).json({ error: "Valor mínimo para PIX é R$ 6,00" });
+    }
+    if (amountCents > 300000) {
+      return res.status(400).json({ error: "Valor máximo para PIX é R$ 3.000,00" });
+    }
+
+    // external_id único por vendedor
+    const externalId = `reserva-${checkIn}-${checkOut}-${Date.now()}`;
+
+    // Telefone: Pixou quer 12-13 caracteres apenas números.
+    // Se tiver 11 (DDD + número nacional), adiciona código do país 55.
+    let phoneFormatted = phoneClean;
+    if (phoneFormatted.length === 11) {
+      phoneFormatted = `55${phoneFormatted}`;
+    }
+
+    const origin = process.env.PUBLIC_APP_URL || `${req.protocol}://${req.get("host")}`;
+    const postbackUrl = `${origin}/api/pixou-pay/webhook`;
+
+    try {
+      const chargePayload = {
+        external_id: externalId,
+        payment_method: "pix",
+        amount: amountCents,
+        buyer: {
+          name: payer.name,
+          email: payer.email,
+          document: cpfClean,
+          phone: phoneFormatted,
+        },
+        product: {
+          name: "Reserva de hospedagem",
+        },
+        postbackUrl,
+      };
+
+      const chargeResponse = await fetch(`${baseUrl}/charge`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${secretToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(chargePayload),
+      });
+
+      const chargeText = await chargeResponse.text();
+      console.log("Pixou Pay charge response:", chargeResponse.status, chargeText);
+
+      if (!chargeResponse.ok) {
+        let errorMsg = "Pixou Pay recusou a cobrança";
+        try {
+          const errData = JSON.parse(chargeText);
+          if (errData.error?.message) errorMsg = errData.error.message;
+          if (errData.error?.detail) errorMsg += ` - ${errData.error.detail}`;
+        } catch {}
+        return res.status(502).json({
+          error: errorMsg,
+          detail: chargeText.slice(0, 500),
+        });
+      }
+
+      const data = JSON.parse(chargeText);
+      const transaction = data.data;
+
+      console.log("Pixou Pay transaction created:", transaction.id, transaction.status);
+
+      return res.json({
+        transaction_id: transaction.id,
+        external_id: externalId,
+        status: transaction.status,
+        pix_code: transaction.pix?.code,
+        qr_code_base64: transaction.pix?.qrcode_base64,
+        total_amount: transaction.total_amount,
+        net_amount: transaction.net_amount,
+        created_at: transaction.created_at,
+      });
+    } catch (error) {
+      console.error("Pixou Pay charge error", error);
+      return res.status(500).json({ error: "Não foi possível criar a cobrança PIX" });
+    }
+  });
+
+  // ---------- Pixou Pay: consultar transação ----------
+  app.get("/api/pixou-pay/transaction", async (req, res) => {
+    const { external_id, id } = req.query;
+    const secretToken = process.env.PIXOU_PAY_SECRET_TOKEN;
+    if (!secretToken) {
+      return res.status(503).json({ error: "Pixou Pay não configurado." });
+    }
+
+    const baseUrl = (process.env.PIXOU_PAY_BASE_URL || "https://api.pixoupay.com").replace(/\/+$/, "");
+
+    if (!external_id && !id) {
+      return res.status(400).json({ error: "Informe external_id ou id da transação" });
     }
 
     try {
-      const origin = process.env.PUBLIC_APP_URL || `${req.protocol}://${req.get("host")}`;
-      const isLocalOrigin = /localhost|127\.0\.0\.1|0\.0\.0\.0/.test(origin);
-
-      // Validação básica dos dados do pagador (obrigatórios para PIX)
-      if (!payer?.name || !payer?.email || !payer?.cpf || !payer?.phone) {
-        return res.status(400).json({ error: "Dados do hóspede obrigatórios: nome, e-mail, CPF e telefone" });
-      }
-
-      const cpfClean = payer.cpf.replace(/\D/g, "");
-      const phoneClean = payer.phone.replace(/\D/g, "");
-      const zipClean = payer.zipCode?.replace(/\D/g, "") || "";
-
-      // Validações de formato
-      if (cpfClean.length !== 11) {
-        return res.status(400).json({ error: "CPF inválido: deve ter 11 dígitos", field: "cpf" });
-      }
-      // Validação do algoritmo do CPF (mod 11)
-      if (!isValidCPF(cpfClean)) {
-        return res.status(400).json({ error: "CPF inválido: número não passa na validação", field: "cpf" });
-      }
-      if (phoneClean.length < 10) {
-        return res.status(400).json({ error: "Telefone inválido: deve ter DDD + número (ex: 11999999999)", field: "phone" });
-      }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payer.email)) {
-        return res.status(400).json({ error: "E-mail inválido", field: "email" });
-      }
-
-      const preference = {
-        items: [{ title: "Reserva Airbnb", quantity: 1, currency_id: "BRL", unit_price: Number(total) || 0 }],
-        payer: {
-          name: payer.name,
-          email: payer.email,
-          identification: { type: "CPF", number: cpfClean },
-          phone: { area_code: phoneClean.slice(0, 2) || "11", number: phoneClean.slice(2) || "999999999" },
-          address: {
-            zip_code: zipClean || "11730000",
-            street_name: payer.street || "Rua João Lourenço",
-            street_number: payer.number || "150",
-          },
+      const query = external_id ? `?external_id=${encodeURIComponent(String(external_id))}` : `?id=${encodeURIComponent(String(id))}`;
+      const statusResponse = await fetch(`${baseUrl}/transaction${query}`, {
+        headers: {
+          Authorization: `Bearer ${secretToken}`,
         },
-        payment_methods: {
-          excluded_payment_types: [{ id: "ticket" }, { id: "atm" }],
-          excluded_payment_methods: [],
-          installments: 12,
-          default_payment_method_id: undefined,
-        },
-        ...(isLocalOrigin ? {} : {
-          back_urls: { success: `${origin}/?payment=success`, failure: `${origin}/?payment=failure`, pending: `${origin}/?payment=pending` },
-          auto_return: "approved",
-          notification_url: `${origin}/api/mercadopago/webhook`,
-        }),
-        metadata: { checkIn, checkOut, guests },
-      };
-      const mpResponse = await fetch("https://api.mercadopago.com/checkout/preferences", { method: "POST", headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" }, body: JSON.stringify(preference) });
-      const mpResponseText = await mpResponse.text();
-      console.log("Mercado Pago response:", mpResponse.status, mpResponseText);
-      if (!mpResponse.ok) {
-        console.error("Airbnb Pay preference rejected", mpResponse.status, mpResponseText.slice(0, 500));
-        let mpError = "Pagamento recusado pelo Mercado Pago";
-        try {
-          const errData = JSON.parse(mpResponseText);
-          if (errData.message) mpError = errData.message;
-          if (errData.cause && errData.cause.length > 0) {
-            mpError += " - " + errData.cause.map((c: any) => c.description || c.code).join(", ");
-          }
-        } catch {}
-        return res.status(502).json({
-          error: mpError,
-          mp_status: mpResponse.status,
-          detail: mpResponseText.slice(0, 500),
-          is_sandbox_token: isSandbox
-        });
+      });
+
+      const statusText = await statusResponse.text();
+      if (!statusResponse.ok) {
+        return res.status(statusResponse.status).json({ error: "Erro ao consultar transação na Pixou Pay", detail: statusText.slice(0, 500) });
       }
-      const data = JSON.parse(mpResponseText) as { init_point?: string; sandbox_init_point?: string };
-      const initPoint = data.init_point ?? data.sandbox_init_point;
-      console.log("Checkout init_point:", initPoint);
-      return res.json({ init_point: initPoint, is_sandbox_token: isSandbox });
+
+      const data = JSON.parse(statusText);
+      return res.json(data);
     } catch (error) {
-      console.error("Checkout error", error);
-      return res.status(500).json({ error: "Não foi possível criar o checkout" });
+      console.error("Pixou Pay transaction query error", error);
+      return res.status(500).json({ error: "Não foi possível consultar a transação" });
     }
+  });
+
+  // ---------- Pixou Pay: webhook ----------
+  app.post("/api/pixou-pay/webhook", async (req, res) => {
+    const event = req.body?.event;
+    const data = req.body?.data;
+
+    console.log("🔔 Pixou Pay webhook received:", { event, dataId: data?.id, status: data?.status });
+
+    if (event === "transaction.processed" && data?.status === "paid") {
+      console.log("✅ Pixou Pay: transação paga confirmada", {
+        transactionId: data.id,
+        externalId: data.external_id,
+        totalAmount: data.total_amount,
+        netAmount: data.net_amount,
+      });
+      // Aqui você pode atualizar seu banco de dados, enviar e-mail de confirmação, etc.
+    }
+
+    return res.sendStatus(200);
   });
   registerOAuthRoutes(app);
   app.use("/api/trpc", createExpressMiddleware({ router: appRouter, createContext }));

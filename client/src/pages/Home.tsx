@@ -33,20 +33,20 @@ import {
 } from "lucide-react";
 
 const photos = [
-  { src: "/images/571364132.jpg", alt: "Piscina privativa na área externa" },
-  { src: "/images/571364095.jpg", alt: "Sala integrada com cozinha" },
-  { src: "/images/571364102.jpg", alt: "Sala de estar iluminada" },
-  { src: "/images/571363965.jpg", alt: "Piscina da casa" },
-  { src: "/images/571363988.jpg", alt: "Área de churrasqueira" },
-  { src: "/images/571364144.jpg", alt: "Sala com televisão" },
-  { src: "/images/571364034.jpg", alt: "Banheiro social" },
-  { src: "/images/banheiro_75.jpg", alt: "Banheiro" },
-  { src: "/images/571364008.jpg", alt: "Corredor externo" },
-  { src: "/images/571364018.jpg", alt: "Quarto com beliche" },
-  { src: "/images/571363793.jpg", alt: "Quarto" },
-  { src: "/images/571364063.jpg", alt: "Piscina iluminada" },
-  { src: "/images/571363978.jpg", alt: "Área coberta" },
-  { src: "/images/571364119.jpg", alt: "Churrasqueira" },
+  { src: "/images/571364132.webp", alt: "Piscina privativa na área externa" },
+  { src: "/images/571364095.webp", alt: "Sala integrada com cozinha" },
+  { src: "/images/571364102.webp", alt: "Sala de estar iluminada" },
+  { src: "/images/571363965.webp", alt: "Piscina da casa" },
+  { src: "/images/571363988.webp", alt: "Área de churrasqueira" },
+  { src: "/images/571364144.webp", alt: "Sala com televisão" },
+  { src: "/images/571364034.webp", alt: "Banheiro social" },
+  { src: "/images/banheiro_75.webp", alt: "Banheiro" },
+  { src: "/images/571364008.webp", alt: "Corredor externo" },
+  { src: "/images/571364018.webp", alt: "Quarto com beliche" },
+  { src: "/images/571363793.webp", alt: "Quarto" },
+  { src: "/images/571364063.webp", alt: "Piscina iluminada" },
+  { src: "/images/571363978.webp", alt: "Área coberta" },
+  { src: "/images/571364119.webp", alt: "Churrasqueira" },
 ];
 
 const galleryOrder = [
@@ -459,6 +459,13 @@ export default function Home() {
   const [showAllPhotos, setShowAllPhotos] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [notice, setNotice] = useState("");
+  const [showPixQR, setShowPixQR] = useState(false);
+  const [pixData, setPixData] = useState({
+    transactionId: "",
+    pixCode: "",
+    qrCodeBase64: "",
+    status: "pending",
+  });
   const [showFullDescription, setShowFullDescription] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showPayerForm, setShowPayerForm] = useState(false);
@@ -557,39 +564,47 @@ export default function Home() {
     setIsProcessing(true);
     setNotice("");
     try {
-      const response = await fetch("/api/checkout", {
+      const response = await fetch("/api/pixou-pay/charge", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ checkIn, checkOut, guests, total, payer: payerData }),
       });
       const data = await response.json();
-      if (data.init_point) {
-        if (data.is_sandbox_token) {
-          console.warn("⚠️ Token de sandbox detectado - PIX pode não funcionar no sandbox");
-        }
-        window.location.href = data.init_point;
+      if (data.transaction_id) {
+        setPixData({
+          transactionId: data.transaction_id,
+          pixCode: data.pix_code || "",
+          qrCodeBase64: data.qr_code_base64 || "",
+          status: data.status || "pending",
+        });
+        setShowPixQR(true);
       } else {
-        let errorMsg = data.error || "Não foi possível iniciar o checkout do Mercado Pago.";
-        if (data.is_sandbox_token) {
-          errorMsg += " ⚠️ Você está usando token de sandbox (TEST-...). PIX NÃO FUNCIONA no sandbox. Configure MP_ACCESS_TOKEN com token de produção (APP_USR-...).";
-        }
-        if (data.detail) {
-          console.error("MP Error detail:", data.detail);
-          // Try to extract more specific error
-          try {
-            const detail = JSON.parse(data.detail);
-            if (detail.cause && detail.cause.length > 0) {
-              const causes = detail.cause.map((c: any) => c.description || c.code).join("; ");
-              errorMsg += ` (${causes})`;
-            }
-          } catch {}
-        }
-        setNotice(errorMsg);
+        setNotice(data.error || "Não foi possível criar a cobrança PIX.");
       }
     } catch {
-      setNotice("Não foi possível conectar ao Mercado Pago. Tente novamente.");
+      setNotice("Não foi possível conectar ao Pixou Pay. Tente novamente.");
     } finally {
       setIsProcessing(false);
+    }
+  };
+
+  const checkPixPayment = async () => {
+    if (!pixData.transactionId) return;
+    try {
+      const response = await fetch(`/api/pixou-pay/transaction?id=${encodeURIComponent(pixData.transactionId)}`);
+      const data = await response.json();
+      if (data.data?.status === "paid") {
+        setPixData(prev => ({ ...prev, status: "paid" }));
+        setNotice("✅ Pagamento confirmado! Reserva concluída.");
+        setShowPixQR(false);
+      } else if (data.data?.status === "expired") {
+        setPixData(prev => ({ ...prev, status: "expired" }));
+        setNotice("⏳ O QR code expirou. Gere uma nova cobrança.");
+      } else {
+        setNotice(`Pagamento ainda pendente (${data.data?.status || pixData.status}). Escaneie o QR code ou copie o código PIX.`);
+      }
+    } catch {
+      setNotice("Não foi possível verificar o status do pagamento.");
     }
   };
 
@@ -688,20 +703,20 @@ export default function Home() {
 
         <section className="gallery" aria-label="Galeria de fotos">
           <button className="gallery-main" onClick={() => setSelectedPhoto(0)}>
-            <img src={galleryOrder[0].src} alt={galleryOrder[0].alt} />
+            <img decoding="async" src={galleryOrder[0].src} alt={galleryOrder[0].alt} />
           </button>
           <div className="gallery-side">
             <button className="gallery-tile" onClick={() => setSelectedPhoto(1)}>
-              <img src={galleryOrder[1].src} alt={galleryOrder[1].alt} loading="lazy" />
+              <img decoding="async" src={galleryOrder[1].src} alt={galleryOrder[1].alt} loading="lazy" />
             </button>
             <button className="gallery-tile" onClick={() => setSelectedPhoto(2)}>
-              <img src={galleryOrder[2].src} alt={galleryOrder[2].alt} loading="lazy" />
+              <img decoding="async" src={galleryOrder[2].src} alt={galleryOrder[2].alt} loading="lazy" />
             </button>
             <button className="gallery-tile" onClick={() => setSelectedPhoto(3)}>
-              <img src={galleryOrder[3].src} alt={galleryOrder[3].alt} loading="lazy" />
+              <img decoding="async" src={galleryOrder[3].src} alt={galleryOrder[3].alt} loading="lazy" />
             </button>
             <button className="gallery-tile" onClick={() => setSelectedPhoto(4)}>
-              <img src={galleryOrder[4].src} alt={galleryOrder[4].alt} loading="lazy" />
+              <img decoding="async" src={galleryOrder[4].src} alt={galleryOrder[4].alt} loading="lazy" />
             </button>
             <button className="gallery-tile view-all-tile" onClick={(e) => { e.stopPropagation(); setShowAllPhotos(true); }}>
               <span className="view-all-content">
@@ -863,10 +878,66 @@ export default function Home() {
           </div>
 
           <button className="reserve-button" onClick={startCheckout} disabled={isProcessing || !checkIn || !checkOut}>
-            {isProcessing ? "Redirecionando para o Mercado Pago..." : "Reservar"}
+            {isProcessing ? "Gerando pagamento..." : "Reservar"}
           </button>
 
           <p className="no-charge">Você só será cobrado após a confirmação da reserva</p>
+
+          {showPixQR && (
+            <div className="pix-qr-section">
+              <div className="pix-qr-header">
+                <h3>Pague com PIX</h3>
+                <span className={`pix-badge ${pixData.status}`}>
+                  <span className="dot" aria-hidden="true" />
+                  {pixData.status === "paid"
+                    ? "Pago"
+                    : pixData.status === "expired"
+                      ? "Expirado"
+                      : "Pendente"}
+                </span>
+              </div>
+              <div className="pix-qr-card">
+                {pixData.qrCodeBase64 ? (
+                  <img
+                    src={`data:image/png;base64,${pixData.qrCodeBase64}`}
+                    alt="QR Code PIX"
+                    className="pix-qr-image"
+                  />
+                ) : (
+                  <div className="pix-qr-placeholder">QR Code não disponível</div>
+                )}
+                <p className="pix-qr-hint">
+                  Abra o app do seu banco e escaneie o QR code, ou copie o código abaixo.
+                </p>
+                {pixData.pixCode && (
+                  <div className="pix-code">
+                    <div className="pix-code-value">{pixData.pixCode}</div>
+                    <button
+                      className="pix-copy-button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(pixData.pixCode);
+                        setNotice("Código PIX copiado para a área de transferência");
+                      }}
+                    >
+                      Copiar
+                    </button>
+                  </div>
+                )}
+              </div>
+              <button
+                className="pix-check-button"
+                onClick={checkPixPayment}
+                disabled={pixData.status === "paid" || pixData.status === "expired"}
+              >
+                {pixData.status === "paid"
+                  ? "Pagamento confirmado"
+                  : pixData.status === "expired"
+                    ? "Gerar novo QR code"
+                    : "Verificar pagamento"}
+              </button>
+              <p className="pix-status">Status: {pixData.status}</p>
+            </div>
+          )}
 
           {checkIn && checkOut ? (
             <div className="breakdown">
@@ -1165,7 +1236,7 @@ export default function Home() {
             </div>
 
             <button className="reserve-button" onClick={startCheckout} disabled={isProcessing || !checkIn || !checkOut}>
-              {isProcessing ? "Redirecionando para o Mercado Pago..." : "Reservar"}
+              {isProcessing ? "Gerando pagamento..." : "Reservar"}
             </button>
 
             <p className="no-charge">Você só será cobrado após a confirmação da reserva</p>
@@ -1229,7 +1300,7 @@ export default function Home() {
             onClick={startCheckout}
             disabled={isProcessing || !checkIn || !checkOut}
           >
-            {isProcessing ? "Redirecionando..." : "Reservar"}
+            {isProcessing ? "Gerando pagamento..." : "Reservar"}
           </button>
         </div>
         {checkIn && checkOut && (
@@ -1339,14 +1410,14 @@ export default function Home() {
               <div className="all-photos-grid">
                 {photos.map((photo, index) => (
                   <button key={photo.src} onClick={() => { setShowAllPhotos(false); setSelectedPhoto(index); }}>
-                    <img src={photo.src} alt={photo.alt} loading="lazy" />
+                    <img decoding="async" src={photo.src} alt={photo.alt} loading="lazy" />
                   </button>
                 ))}
               </div>
             </div>
           ) : (
             <div className="lightbox" onClick={e => e.stopPropagation()}>
-              <img src={photos[selectedPhoto!].src} alt={photos[selectedPhoto!].alt} />
+              <img decoding="async" src={photos[selectedPhoto!].src} alt={photos[selectedPhoto!].alt} />
               <button className="prev" onClick={() => setSelectedPhoto((selectedPhoto! - 1 + photos.length) % photos.length)} aria-label="Foto anterior"><ArrowLeft /></button>
               <button className="next" onClick={() => setSelectedPhoto((selectedPhoto! + 1) % photos.length)} aria-label="Próxima foto"><ArrowRight /></button>
               <span>{selectedPhoto! + 1} / {photos.length}</span>
