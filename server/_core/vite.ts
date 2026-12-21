@@ -120,8 +120,9 @@ export async function setupVite(app: Express, server: Server) {
 
 export function serveStatic(app: Express) {
   // Build output always lands at dist/public (see vite.config.ts outDir),
-  // in development and production alike.
-  const distPath = path.resolve(import.meta.dirname, "../..", "dist", "public");
+  // in development and production alike. Resolve from cwd so it works no matter
+  // where the bundled server entry point ends up (e.g. Render's /opt/render/project).
+  const distPath = path.resolve(process.cwd(), "dist", "public");
   if (!fs.existsSync(distPath)) {
     console.error(
       `Could not find the build directory: ${distPath}, make sure to build the client first`
